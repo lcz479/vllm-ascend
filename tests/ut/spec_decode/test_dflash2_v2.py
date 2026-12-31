@@ -18,6 +18,7 @@
 #
 """Unit tests for the DFlash2 speculator."""
 
+import inspect
 import sys
 from contextlib import nullcontext
 from dataclasses import make_dataclass
@@ -217,6 +218,16 @@ def test_qwen4_dflash2_pp_capability(monkeypatch):
     else:
         assert not net._relay_hc_mix
         assert net.supports_aux_hidden_states_over_pp == base.supports_aux_hidden_states_over_pp
+
+
+def test_qwen4_forward_version_gate_is_compile_safe():
+    """Compiled model entry points must use the import-time version constant."""
+    from vllm_ascend.models.qwen4_exp import model
+
+    assert isinstance(model._VLLM_IS_V036, bool)
+    for method_name in ("mono_forward", "forward"):
+        source = inspect.getsource(getattr(model.AscendQwen4ExpModel, method_name))
+        assert "vllm_version_is(" not in source
 
 
 if vllm_version_is("0.36.0"):
