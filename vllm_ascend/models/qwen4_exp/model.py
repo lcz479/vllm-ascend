@@ -54,6 +54,10 @@ from vllm_ascend.ops.triton.qwen4_exp.hc import (
 )
 from vllm_ascend.utils import vllm_version_is
 
+# Resolve the compatibility lane during module import.  ``vllm_version_is`` is
+# Dynamo-disabled and must not be called from the compiled model forward path.
+_VLLM_IS_V036 = vllm_version_is("0.36.0")
+
 from . import ple_embedding  # noqa: F401 - register the OOT host embedding before model construction
 from .hc_fused import AscendTextGatedResidual, prepare_model_textgr_weights
 from .modelslim_moe import with_qwen_moe_quantization
@@ -404,7 +408,7 @@ class AscendQwen4ExpModel(upstream_model.Qwen4ExpModel, EagleModelMixin):
         return super()._apply(convert, recurse=recurse)
 
     def mono_forward(self, *args, **kwargs):
-        if vllm_version_is("0.36.0") and self.aux_hidden_state_layers:
+        if _VLLM_IS_V036 and self.aux_hidden_state_layers:
             # The monokernel step skips the stock forward, which carries the
             # v0.36.0 aux taps, so fall back to it whenever they are requested.
             return None
@@ -427,7 +431,7 @@ class AscendQwen4ExpModel(upstream_model.Qwen4ExpModel, EagleModelMixin):
                     {**intermediate_tensors.tensors, "hidden_states": sp_shard(hidden_states)}
                 )
 
-        if self.aux_hidden_state_layers and vllm_version_is("0.36.0"):
+        if self.aux_hidden_state_layers and _VLLM_IS_V036:
             # The v0.36.0 upstream forward does not capture aux hidden states;
             # the local loop keeps DFlash2/EAGLE3 aux taps working on that lane.
             output = self._forward_with_dflash2_aux(
